@@ -45,7 +45,7 @@
                                 <i class="fa-regular fa-calendar-days mr-1.5 text-amber-400"></i>{{ formattedToday }}
                             </span>
                         </div>
-                        <p class="text-xs text-emerald-200 mt-0.5">{{ t('appSubTitle') }}</p>
+                        <p class="text-xs text-emerald-200 mt-0.5">{{ t('appSubTitle') }} <span class="text-[10px] text-emerald-300/70 ml-1">v2026.12.21-1</span></p>
                     </div>
                 </div>
 
@@ -137,7 +137,7 @@
                             <i class="fa-solid fa-user-check text-emerald-600 mr-2"></i>{{ t('targetStaffLabel') }}
                         </label>
                         <select v-model="selectedStaffId" class="bg-slate-50 border border-slate-300 text-slate-900 font-bold text-base rounded-xl focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 block p-2.5 min-w-[220px]">
-                            <option v-for="staff in staffList" :key="staff.id" :value="staff.id">
+                            <option v-for="staff in activeStaffList" :key="staff.id" :value="staff.id">
                                 {{ staff.name }}
                             </option>
                         </select>
@@ -529,11 +529,11 @@
                 <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4">
                     <h3 class="font-bold text-slate-800 text-sm border-b pb-2 flex items-center justify-between">
                         <span><i class="fa-solid fa-users text-indigo-600 mr-2"></i>対象スタッフ一覧</span>
-                        <span class="text-xs bg-indigo-50 text-indigo-700 border border-indigo-200 px-2 py-0.5 rounded-full font-mono font-bold">{{ staffList.length }}名</span>
+                        <span class="text-xs bg-indigo-50 text-indigo-700 border border-indigo-200 px-2 py-0.5 rounded-full font-mono font-bold">{{ activeStaffList.length }}名</span>
                     </h3>
-                    
+
                     <div class="space-y-2 max-h-[600px] overflow-y-auto pr-1">
-                        <div v-for="staff in staffList" :key="staff.id"
+                        <div v-for="staff in activeStaffList" :key="staff.id"
                              @click="selectedStaffId = staff.id"
                              :class="['p-3.5 rounded-xl border transition cursor-pointer flex items-center justify-between gap-2 select-none',
                                       selectedStaffId === staff.id ? 'bg-indigo-50 border-indigo-300 ring-2 ring-indigo-500/20' : 'bg-slate-50/50 border-slate-200 hover:bg-slate-100']">
@@ -552,6 +552,24 @@
                                     <i class="fa-solid fa-user-pen"></i> 編集
                                 </button>
                             </div>
+                        </div>
+                    </div>
+
+                    <!-- 教育終了者（記録は残る。管理画面だけで見える） -->
+                    <div v-if="endedStaffList.length" class="pt-3 border-t space-y-2">
+                        <div class="text-xs font-bold text-slate-600">
+                            <i class="fa-solid fa-flag-checkered text-slate-500 mr-1"></i>教育終了者（記録）
+                            <span class="font-mono bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-full ml-1">{{ endedStaffList.length }}名</span>
+                        </div>
+                        <div v-for="staff in endedStaffList" :key="staff.id"
+                             @click="selectedStaffId = staff.id"
+                             :class="['p-3 rounded-xl border transition cursor-pointer flex items-center justify-between gap-2 select-none',
+                                      selectedStaffId === staff.id ? 'bg-slate-200 border-slate-400 ring-2 ring-slate-400/30' : 'bg-slate-100/70 border-slate-200 hover:bg-slate-200']">
+                            <div>
+                                <div class="font-bold text-sm text-slate-600">{{ staff.name }}</div>
+                                <div class="text-[11px] text-slate-500 mt-0.5">入社: {{ staff.startDate }} ／ 終了: {{ staff.endedAt }}</div>
+                            </div>
+                            <button @click.stop="reopenStaff(staff.id)" class="text-xs text-indigo-600 hover:text-indigo-800 p-1 font-bold shrink-0">再開</button>
                         </div>
                     </div>
                 </div>
@@ -574,6 +592,12 @@
                             <div class="flex items-center space-x-2">
                                 <button @click="openStaffModal(currentStaff)" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs px-3 py-1.5 rounded-xl border border-slate-300">
                                     <i class="fa-solid fa-user-gear mr-1"></i> スタッフ設定
+                                </button>
+                                <button v-if="!currentStaff.endedAt" @click="endStaff(currentStaff.id)" class="bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-xs px-3 py-1.5 rounded-xl border border-amber-300">
+                                    <i class="fa-solid fa-flag-checkered mr-1"></i> 教育を終了する
+                                </button>
+                                <button v-else @click="reopenStaff(currentStaff.id)" class="bg-indigo-100 hover:bg-indigo-200 text-indigo-900 font-bold text-xs px-3 py-1.5 rounded-xl border border-indigo-300">
+                                    終了を取り消す（{{ currentStaff.endedAt }}終了）
                                 </button>
                             </div>
                         </div>
@@ -2191,8 +2215,35 @@
                 };
 
                 const currentStaff = computed(() => {
-                    return staffList.value.find(s => s.id === selectedStaffId.value) || staffList.value[0];
+                    const s = staffList.value.find(s => s.id === selectedStaffId.value);
+                    // 終了者は管理画面でだけ表示する
+                    return (s && (isAdmin.value || !s.endedAt)) ? s : (activeStaffList.value[0] || (isAdmin.value ? staffList.value[0] : undefined));
                 });
+
+                const activeStaffList = computed(() => staffList.value.filter(s => !s.endedAt));
+                const endedStaffList = computed(() => staffList.value.filter(s => s.endedAt));
+
+                // 現場画面で、終了者が選ばれたままにならないようにする
+                watch([isAdmin, staffList], () => {
+                    const s = staffList.value.find(s => s.id === selectedStaffId.value);
+                    if (!isAdmin.value && s && s.endedAt && activeStaffList.value.length) {
+                        selectedStaffId.value = activeStaffList.value[0].id;
+                    }
+                }, { deep: true });
+
+                const endStaff = (id) => {
+                    const s = staffList.value.find(s => s.id === id);
+                    if (!s || !confirm(`${s.name} さんの教育を終了します。\n現場画面の一覧から消え、記録は管理画面に残ります。よろしいですか？`)) return;
+                    s.endedAt = new Date().toLocaleDateString('sv-SE'); // YYYY-MM-DD（端末の日付）
+                    autoSaveDebounce();
+                };
+
+                const reopenStaff = (id) => {
+                    const s = staffList.value.find(s => s.id === id);
+                    if (!s) return;
+                    delete s.endedAt;
+                    autoSaveDebounce();
+                };
 
                 const currentCurriculum = computed(() => {
                     if (!currentStaff.value) return masterCurriculums.care_beginner;
@@ -2787,6 +2838,10 @@
                     deleteStaff,
                     selectedStaffId,
                     staffList,
+                    activeStaffList,
+                    endedStaffList,
+                    endStaff,
+                    reopenStaff,
                     currentStaff,
                     activeMonth,
                     currentCurriculum,
