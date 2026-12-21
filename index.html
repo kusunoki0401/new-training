@@ -45,7 +45,7 @@
                                 <i class="fa-regular fa-calendar-days mr-1.5 text-amber-400"></i>{{ formattedToday }}
                             </span>
                         </div>
-                        <p class="text-xs text-emerald-200 mt-0.5">{{ t('appSubTitle') }} <span class="text-[10px] text-emerald-300/70 ml-1">v2026.12.21-2</span></p>
+                        <p class="text-xs text-emerald-200 mt-0.5">{{ t('appSubTitle') }} <span class="text-[10px] text-emerald-300/70 ml-1">v2026.12.21-3</span></p>
                     </div>
                 </div>
 
@@ -2570,7 +2570,7 @@
                             body: JSON.stringify({ action: 'setCheck', key: key, value: next })
                         });
                         const res = await resp.json();
-                        if (!res || res.status !== 'success') throw new Error('setCheck failed');
+                        if (!res || res.status !== 'success') throw new Error(`サーバーの応答: ${(res && (res.message || res.status)) || '不明'}`);
                         saveStatus.value = 'saved';
                         const nowStr = new Date().toLocaleString('ja-JP');
                         lastSavedTime.value = nowStr;
@@ -2580,7 +2580,7 @@
                         checkStore.value[key] = prev;
                         saveToLocalStorage();
                         saveStatus.value = 'error';
-                        alert('チェックの保存に失敗しました。通信状況をご確認のうえ、もう一度お試しください。');
+                        alert('チェックの保存に失敗しました。通信状況をご確認のうえ、もう一度お試しください。\n（原因: ' + (err.message || '不明') + '）');
                     } finally {
                         pendingChecks--;
                     }
