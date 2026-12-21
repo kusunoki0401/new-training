@@ -45,7 +45,7 @@
                                 <i class="fa-regular fa-calendar-days mr-1.5 text-amber-400"></i>{{ formattedToday }}
                             </span>
                         </div>
-                        <p class="text-xs text-emerald-200 mt-0.5">{{ t('appSubTitle') }} <span class="text-[10px] text-emerald-300/70 ml-1">v2026.12.21-1</span></p>
+                        <p class="text-xs text-emerald-200 mt-0.5">{{ t('appSubTitle') }} <span class="text-[10px] text-emerald-300/70 ml-1">v2026.12.21-2</span></p>
                     </div>
                 </div>
 
@@ -1933,6 +1933,7 @@
                         };
 
                         let isSaved = false;
+                        let failReason = '';
                         try {
                             const response = await fetch(gasApiUrl.value, {
                                 method: 'POST',
@@ -1942,8 +1943,13 @@
                             const res = await response.json();
                             if (res && res.status === 'success') {
                                 isSaved = true;
+                            } else {
+                                failReason = res && res.status === 'unauthorized'
+                                    ? '管理者の認証が切れています。一度「現場画面へ戻る」→管理者ログインをやり直してください。'
+                                    : `サーバーの応答: ${(res && (res.message || res.status)) || '不明'}`;
                             }
                         } catch (fetchErr) {
+                            failReason = `通信エラー: ${fetchErr && fetchErr.message}`;
                             // 応答が読めない場合でも、サーバーに届いたかを保存IDで実際に確認する
                             console.warn('Save response unreadable, verifying on server:', fetchErr);
                             try {
@@ -1964,12 +1970,12 @@
                             localStorage.setItem('kusunoki_last_save', nowStr);
                             if (isManual) alert('Googleスプレッドシートへ正常に保存されました！');
                         } else {
-                            throw new Error('Save failed');
+                            throw new Error(failReason || 'Save failed');
                         }
                     } catch (err) {
                         console.error('GAS Save Error:', err);
                         saveStatus.value = 'error';
-                        if (isManual) alert('GASへの保存に失敗しました。接続設定を確認してください。');
+                        if (isManual) alert('GASへの保存に失敗しました。接続設定を確認してください。\n（原因: ' + (err.message || '不明') + '）');
                     } finally {
                         isSaving.value = false;
                     }
