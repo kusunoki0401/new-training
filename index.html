@@ -45,7 +45,7 @@
                                 <i class="fa-regular fa-calendar-days mr-1.5 text-amber-400"></i>{{ formattedToday }}
                             </span>
                         </div>
-                        <p class="text-xs text-emerald-200 mt-0.5">{{ t('appSubTitle') }} <span class="text-[10px] text-emerald-300/70 ml-1">v2026.12.21-3</span></p>
+                        <p class="text-xs text-emerald-200 mt-0.5">{{ t('appSubTitle') }} <span class="text-[10px] text-emerald-300/70 ml-1">v2026.12.25-2</span></p>
                     </div>
                 </div>
 
@@ -63,7 +63,7 @@
                         <i class="fa-solid fa-clipboard-list mr-1.5 text-amber-300"></i> {{ t('workflowBtn') }}
                     </button>
 
-                    <button @click="openAdminAuthModal" 
+                    <button v-if="dataReady" @click="openAdminAuthModal" 
                             class="bg-slate-700 hover:bg-slate-600 active:scale-95 text-slate-100 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition flex items-center shadow-sm">
                         <i class="fa-solid fa-user-shield mr-2 text-amber-300"></i> {{ t('adminLoginBtn') }}
                     </button>
@@ -125,7 +125,29 @@
             </div>
         </header>
 
-        <main v-if="!isAdmin" class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+        <!-- 合言葉の入力・読み込み中・読み込み失敗（読み込めるまで中身は出さない） -->
+        <main v-if="!dataReady" class="flex-1 w-full max-w-md mx-auto px-4 py-10">
+            <form v-if="needPass" @submit.prevent="submitStaffPasscode" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-4">
+                <h2 class="font-bold text-slate-800 text-lg flex items-center"><i class="fa-solid fa-lock text-emerald-600 mr-2"></i>{{ t('passTitle') }}</h2>
+                <p class="text-sm text-slate-600">{{ t('passHelp') }}</p>
+                <div>
+                    <label for="staff-pass" class="block text-sm font-bold text-slate-700 mb-1">{{ t('passLabel') }}</label>
+                    <input id="staff-pass" type="password" autocomplete="current-password" v-model="staffPassInput" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-base focus:ring-2 focus:ring-emerald-500">
+                </div>
+                <p v-if="staffPassError" role="alert" class="text-sm font-bold text-rose-700">{{ staffPassError }}</p>
+                <button type="submit" :disabled="isStaffLoggingIn || !staffPassInput.trim()" class="w-full py-3 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white font-bold rounded-xl">{{ isStaffLoggingIn ? t('loading') : t('passBtn') }}</button>
+            </form>
+            <div v-else class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 text-center space-y-4" role="status">
+                <template v-if="loadError">
+                    <p class="font-bold text-rose-700">{{ t('loadFailed') }}</p>
+                    <p class="text-xs text-slate-500">{{ loadError }}</p>
+                    <button @click="loadDataFromGAS" class="px-6 py-3 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-xl">{{ t('retry') }}</button>
+                </template>
+                <p v-else class="font-bold text-slate-600"><i class="fa-solid fa-spinner fa-spin mr-2"></i>{{ t('loading') }}</p>
+            </div>
+        </main>
+
+        <main v-if="dataReady && !isAdmin" class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
 
             <!-- Target Staff Selector Bar Card -->
             <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 transition hover:shadow-md">
@@ -411,6 +433,8 @@
                     </div>
                 </div>
 
+                <care-table></care-table>
+
                 <!-- 本日の振り返りエリア：新人スタッフ入力と指導者入力の2つに分割 -->
                 <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-6">
                     <div class="border-b border-slate-100 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -504,7 +528,7 @@
         </main>
 
         <!-- Admin Dedicated Page View -->
-        <main v-if="isAdmin" class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+        <main v-if="dataReady && isAdmin" class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
             <!-- Header Banner for Admin -->
             <div class="bg-indigo-900 text-white rounded-2xl p-6 shadow-md border border-indigo-700 flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
@@ -621,6 +645,8 @@
                                 <div class="font-bold text-slate-800 mt-0.5">{{ currentStaff.interviewDates?.m3 || '未設定' }}</div>
                             </div>
                         </div>
+
+                        <care-table></care-table>
 
                         <!-- Comment Logs: Split 2 Columns for Rookie & Trainer -->
                         <div class="space-y-3 pt-2">
@@ -1114,8 +1140,7 @@
 
                     <div class="bg-amber-50 border border-amber-200 rounded-xl p-3 text-amber-800 space-y-1">
                         <p class="font-bold flex items-center"><i class="fa-solid fa-shield-halved mr-1.5 text-amber-600"></i> 保存状態の仕組み</p>
-                        <p>・<strong>GAS URL設定時</strong>: スプレッドシートへ同期保存されます（ブラウザのLocal Storageにもバックアップ）。</p>
-                        <p>・<strong>GAS URL未設定時</strong>: このブラウザのLocal Storageに保存されます（リロードしてもデータは保持されます）。</p>
+                        <p>・<strong>GAS URL設定時</strong>: スプレッドシートへ保存されます。個人情報を守るため、この端末には控えを残しません。</p>
                     </div>
 
                     <div v-if="lastSavedTime" class="text-slate-500 text-right">
@@ -1242,10 +1267,59 @@
         </footer>
     </div>
 
+    <!-- トイレ誘導・オムツ交換・入浴の対応状況（現場画面と管理画面で共用） -->
+    <script type="text/x-template" id="care-table-tpl">
+        <details class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden" :open="careOpen" @toggle="careOpen = $event.target.open">
+            <summary class="p-4 sm:p-5 cursor-pointer select-none hover:bg-slate-50">
+                <span class="font-bold text-slate-800 text-base">{{ t('careTitle') }}</span>
+                <span v-if="roster.length" class="mt-2 flex flex-wrap gap-2 text-xs font-bold">
+                    <span v-for="type in careTypes" :key="type" class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-900 border border-emerald-200">
+                        {{ t('care_' + type) }}: {{ t('careLv3') }} {{ careSummary[type].done }} / {{ careSummary[type].total }}{{ t('carePeople') }}
+                    </span>
+                </span>
+            </summary>
+            <div class="border-t border-slate-200 p-3 sm:p-5 space-y-3">
+                <p v-if="isAdmin" class="text-xs text-slate-600">「対象外」は入居者ごとの設定です。選ぶと新人全員の表で対象外になります（設定できるのは管理者だけ）。</p>
+                <p v-if="rosterStale" class="text-xs font-bold text-amber-800">{{ t('careStale') }}</p>
+                <div v-if="rosterError" role="alert" class="text-sm font-bold text-rose-700">
+                    {{ t('careRosterFailed') }}
+                    <button @click="loadRoster" class="ml-2 underline">{{ t('retry') }}</button>
+                </div>
+                <p v-else-if="!roster.length" class="text-sm text-slate-500">{{ t('loading') }}</p>
+                <template v-else>
+                    <div class="flex gap-2">
+                        <button v-for="f in careFloors" :key="f" @click="careFloor = f" :aria-pressed="careFloor === f"
+                                :class="careFloor === f ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-white text-slate-700 border-slate-300'"
+                                class="px-5 py-2.5 rounded-xl border text-sm font-bold">{{ f }}{{ t('careFloor') }}</button>
+                    </div>
+                    <ul class="divide-y divide-slate-200">
+                        <li v-for="p in careRows" :key="p.id" class="py-3 md:flex md:items-center md:gap-4">
+                            <div class="font-bold text-slate-800 text-sm mb-2 md:mb-0 md:w-48 shrink-0"><span class="text-slate-500 font-mono mr-2">{{ p.room }}</span>{{ p.name }}</div>
+                            <div class="grid grid-cols-3 gap-2 flex-1">
+                                <label v-for="type in careTypes" :key="type" class="block min-w-0">
+                                    <span class="block text-[11px] font-bold text-slate-600 mb-1">{{ t('care_' + type) }}</span>
+                                    <span v-if="isCareExempt(p.id, type) && !isAdmin" class="block text-xs font-bold text-slate-500 bg-slate-100 rounded-lg px-2 py-3">{{ t('careExempt') }}</span>
+                                    <select v-else :value="careValue(p.id, type)" @change="changeCare(p.id, type, $event)" :disabled="careSaving[p.id + '_' + type]"
+                                            :aria-label="p.room + ' ' + p.name + ' ' + t('care_' + type)"
+                                            :class="careClass(p.id, type)" class="w-full rounded-lg border px-1 sm:px-2 py-2.5 text-xs font-bold disabled:opacity-50">
+                                        <option v-for="n in 4" :key="n" :value="String(n - 1)">{{ t('careLv' + (n - 1)) }}</option>
+                                        <option v-if="isAdmin" value="x">{{ t('careExempt') }}</option>
+                                    </select>
+                                    <span class="block text-[10px] text-slate-500 mt-0.5 h-4">{{ careDate(p.id, type) }}</span>
+                                </label>
+                            </div>
+                        </li>
+                    </ul>
+                </template>
+            </div>
+        </details>
+    </script>
+
     <script>
-        const { createApp, ref, computed, onMounted, watch } = Vue;
+        const { createApp, ref, computed, onMounted, watch, provide, inject } = Vue;
 
         createApp({
+            components: { CareTable: { template: '#care-table-tpl', setup: () => inject('care') } },
             setup() {
                 // Application State
                 const isAdmin = ref(false);
@@ -1322,7 +1396,30 @@
                         closeBtn: '閉じる',
                         month4Title: '4ヶ月目（延長・補講）',
                         month4Goal: '3ヶ月目までの未達成課題を集約し、指導者と共に最終確認を行う補講期間です。',
-                        carriedOverBadge: 'ヶ月目からの繰り越し課題'
+                        carriedOverBadge: 'ヶ月目からの繰り越し課題',
+                        passTitle: '合言葉を入力してください',
+                        passHelp: '個人情報を守るため、この端末で最初の1回だけ入力します。',
+                        passLabel: '職員の合言葉',
+                        passBtn: '開く',
+                        passWrong: '合言葉が違います。',
+                        passExpired: '合言葉が変わりました。新しい合言葉を入力してください。',
+                        loading: '読み込み中...',
+                        loadFailed: 'データを読み込めませんでした。',
+                        retry: 'もう一度試す',
+                        careTitle: 'トイレ誘導・オムツ交換・入浴の対応状況',
+                        care_toilet: 'トイレ誘導',
+                        care_diaper: 'オムツ交換',
+                        care_bath: '入浴',
+                        careLv0: '未実施',
+                        careLv1: '見学',
+                        careLv2: '見守り',
+                        careLv3: '一人でOK',
+                        careExempt: '対象外',
+                        careFloor: '階',
+                        carePeople: '名',
+                        careStale: '名簿を更新できないため、前回の名簿を表示しています。',
+                        careRosterFailed: '入居者名簿を読み込めませんでした。',
+                        careSaveFailed: '対応状況を保存できませんでした。もう一度お試しください。'
                     },
                     my: {
                         appTitle: 'အခကြေးငွေယူသော သက်ကြီးရွယ်အို အိမ် kusonoki',
@@ -1376,7 +1473,30 @@
                         closeBtn: 'ပိတ်မည်',
                         month4Title: '၄ လမြောက် (တိုးချဲ့/ပြန်လည်လေ့ကျင့်ရေး)',
                         month4Goal: '၃ လမြောက်အထိ မပြီးသေးသော အကြောင်းအရာများကို စုစည်း၍ ပြန်လည် စစ်ဆေးသော ကာလဖြစ်ပါသည်။',
-                        carriedOverBadge: 'လမြောက်မှ လွှဲပြောင်းထားသော အကြောင်းအရာ'
+                        carriedOverBadge: 'လမြောက်မှ လွှဲပြောင်းထားသော အကြောင်းအရာ',
+                        passTitle: 'စကားဝှက် ထည့်ပါ',
+                        passHelp: 'ကိုယ်ရေးအချက်အလက် ကာကွယ်ရန် ဤစက်တွင် ပထမဆုံး တစ်ကြိမ်သာ ထည့်ရပါမည်။',
+                        passLabel: 'ဝန်ထမ်း စကားဝှက်',
+                        passBtn: 'ဖွင့်ရန်',
+                        passWrong: 'စကားဝှက် မှားနေပါသည်။',
+                        passExpired: 'စကားဝှက် ပြောင်းသွားပါပြီ။ စကားဝှက်အသစ် ထည့်ပါ။',
+                        loading: 'ဖွင့်နေသည်...',
+                        loadFailed: 'အချက်အလက်များကို ဖွင့်၍ မရပါ။',
+                        retry: 'ထပ်မံ ကြိုးစားရန်',
+                        careTitle: 'အိမ်သာပို့ခြင်း၊ ဒိုင်ပါလဲခြင်း၊ ရေချိုးပေးခြင်း အခြေအနေ',
+                        care_toilet: 'အိမ်သာပို့ခြင်း',
+                        care_diaper: 'ဒိုင်ပါလဲခြင်း',
+                        care_bath: 'ရေချိုးပေးခြင်း',
+                        careLv0: 'မလုပ်ရသေး',
+                        careLv1: 'ကြည့်ရှုလေ့လာ',
+                        careLv2: 'ကြီးကြပ်မှုဖြင့် လုပ်',
+                        careLv3: 'တစ်ဦးတည်း OK',
+                        careExempt: 'မလိုအပ်',
+                        careFloor: ' ထပ်',
+                        carePeople: ' ဦး',
+                        careStale: 'စာရင်းအသစ် မရရှိသဖြင့် ယခင်စာရင်းကို ပြထားသည်။',
+                        careRosterFailed: 'နေထိုင်သူစာရင်းကို ဖွင့်၍ မရပါ။',
+                        careSaveFailed: 'သိမ်းဆည်း၍ မရပါ။ ထပ်မံ ကြိုးစားပါ။'
                     }
                 };
 
@@ -1465,8 +1585,7 @@
                         let resultText = '';
                         if (gasApiUrl.value) {
                             try {
-                                const resp = await fetch(`${gasApiUrl.value}?action=translate&text=${encodeURIComponent(comment.content)}&from=my&to=ja`);
-                                const data = await resp.json();
+                                const data = await gasPost({ action: 'translate', text: comment.content, source: 'my', target: 'ja' });
                                 if (data && data.status === 'success' && data.translatedText) {
                                     resultText = data.translatedText;
                                 }
@@ -1496,6 +1615,60 @@
                 const gasApiUrl = computed(() => {
                     return gasUrlInput.value.trim() || DEFAULT_GAS_URL;
                 });
+                // 職員の合言葉。端末には合言葉そのものでなく、サーバーが発行した鍵だけを残す
+                const staffToken = ref(localStorage.getItem('kusunoki_staff_token') || '');
+                const adminToken = ref('');
+                const staffPassInput = ref('');
+                const staffPassError = ref('');
+                const isStaffLoggingIn = ref(false);
+                const needPass = ref(false); // 合言葉が設定されていて、この端末がまだ入れていない
+                const dataReady = ref(false);
+                const loadError = ref('');
+
+                const gasPost = async (body) => {
+                    const resp = await fetch(gasApiUrl.value, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                        body: JSON.stringify({ token: adminToken.value, staffToken: staffToken.value, ...body })
+                    });
+                    const res = await resp.json();
+                    if (res && res.status === 'staff_unauthorized') {
+                        if (staffToken.value) staffPassError.value = t('passExpired');
+                        needPass.value = true;
+                        roster.value = [];
+                        localStorage.removeItem('kusunoki_staff_token');
+                        staffToken.value = '';
+                        adminToken.value = '';
+                        isAdmin.value = false;
+                        dataReady.value = false;
+                        commentsStore.value = [];
+                    }
+                    return res;
+                };
+
+                const submitStaffPasscode = async () => {
+                    if (isStaffLoggingIn.value) return;
+                    isStaffLoggingIn.value = true;
+                    staffPassError.value = '';
+                    try {
+                        const res = await gasPost({ action: 'staffLogin', passcode: staffPassInput.value });
+                        if (res && res.status === 'success' && res.staffToken) {
+                            staffToken.value = res.staffToken;
+                            localStorage.setItem('kusunoki_staff_token', res.staffToken);
+                            staffPassInput.value = '';
+                            needPass.value = false;
+                            loadDataFromGAS();
+                        } else {
+                            staffPassError.value = res && res.status === 'denied' ? t('passWrong') : ((res && res.message) || t('loadFailed'));
+                        }
+                    } catch (err) {
+                        console.error('Staff login error:', err);
+                        staffPassError.value = t('loadFailed');
+                    } finally {
+                        isStaffLoggingIn.value = false;
+                    }
+                };
+
                 const saveStatus = ref('saved'); // 'saved', 'unsaved', 'saving', 'error'
                 const isSaving = ref(false);
                 const isLoading = ref(false);
@@ -1529,27 +1702,16 @@
                 });
 
                 // Staff Master Dataset
-                const staffList = ref([
-                    { id: 1, name: '山田 太郎', role: '介護職', courseKey: 'care_beginner', courseName: '未経験者コース', workType: '正社員（早番・日勤・夜勤）', startDate: '2026-04-01', interviewDates: { w2: '2026-04-15', m1: '2026-04-30', m2: '2026-05-31', m3: '2026-06-30' } },
-                    { id: 2, name: '佐藤 花子', role: '介護職', courseKey: 'care_experienced', courseName: '経験者コース', workType: '正社員（早番・日勤・夜勤）', startDate: '2026-03-15', interviewDates: { w2: '2026-03-22', m1: '2026-04-15', m2: '2026-05-15', m3: '2026-06-15' } },
-                    { id: 3, name: '鈴木 美咲', role: '看護師', courseKey: 'nurse_beginner', courseName: '未経験者コース', workType: '正社員（早番・日勤・夜勤）', startDate: '2026-04-01', interviewDates: { w2: '2026-04-15', m1: '2026-04-30', m2: '2026-05-31', m3: '2026-06-30' } },
-                    { id: 4, name: '加藤 由美', role: '看護師', courseKey: 'nurse_experienced', courseName: '経験者コース', workType: '正社員（早番・日勤・夜勤）', startDate: '2026-02-01', interviewDates: { w2: '2026-02-08', m1: '2026-02-28', m2: '2026-03-31', m3: '2026-04-30' } },
-                    { id: 5, name: '田中 次郎', role: '介護職', courseKey: 'care_beginner', courseName: '未経験者コース', workType: 'パート（日勤のみ）', startDate: '2026-04-01', interviewDates: { w2: '2026-04-15', m1: '2026-04-30', m2: '2026-05-31', m3: '2026-06-30' } }
-                ]);
+                const staffList = ref([]);
 
                 // Checkbox store: { `${staffId}_${itemId}_${type}`: boolean }
                 const checkStore = ref({});
 
                 // Private comments store
-                const commentsStore = ref([
-                    { id: 1, staffId: 1, authorType: '新人本音', content: '移乗介助の際、足の位置決めとタイミング合わせがまだ少し不安です。', date: '2026/04/05 17:30' },
-                    { id: 2, staffId: 1, authorType: '指導者申送り', content: '声掛けは大変丁寧。明日の日勤同行時にスライディング動作の浅座りを重点的に練習予定。', date: '2026/04/05 18:00' }
-                ]);
+                const commentsStore = ref([]);
 
                 // Focus topics store: { `${staffId}_${month}`: string }
-                const focusTopicsStore = ref({
-                    '1_1': '移乗介助時の足の位置決めと、事前・実施時の声掛けタイミング徹底'
-                });
+                const focusTopicsStore = ref({});
 
                 // Custom items store: { `${staffId}_${month}`: Array of custom item objects }
                 const customItemsStore = ref({});
@@ -1582,11 +1744,7 @@
                 };
 
                 // Instructor schedule store: { `${staffId}_${dateKey}`: string }
-                const instructorScheduleStore = ref({
-                    '1_2026-04-01': '佐藤 介護士',
-                    '1_2026-04-02': '鈴木 介護士',
-                    '1_2026-04-03': '高橋 介護士'
-                });
+                const instructorScheduleStore = ref({});
                 const showInstructorScheduleModal = ref(false);
                 const scheduleActiveMonth = ref(1);
                 const isEditingTodayInstructor = ref(false);
@@ -1674,7 +1832,6 @@
                     adminPasscode.value = '';
                 };
 
-                const adminToken = ref('');
                 const isVerifying = ref(false);
 
                 const showPinModal = ref(false);
@@ -1695,12 +1852,7 @@
                     if (f.next === f.old) { alert('現在と同じPINは設定できません。'); return; }
                     isChangingPin.value = true;
                     try {
-                        const resp = await fetch(gasApiUrl.value, {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                            body: JSON.stringify({ action: 'changePasscode', token: adminToken.value, oldPasscode: f.old, newPasscode: f.next })
-                        });
-                        const res = await resp.json();
+                        const res = await gasPost({ action: 'changePasscode', oldPasscode: f.old, newPasscode: f.next });
                         if (res && res.status === 'success' && res.token) {
                             adminToken.value = res.token;
                             showPinModal.value = false;
@@ -1726,22 +1878,34 @@
                 const logoutAdmin = () => {
                     isAdmin.value = false;
                     adminToken.value = '';
+                    commentsStore.value = [];
+                    roster.value = [];
+                    loadRoster();
+                };
+
+                // コメントは管理者にだけ返ってくる
+                const loadAdminComments = async () => {
+                    try {
+                        const res = await gasPost({ action: 'getAll' });
+                        if (!res || !res.admin) throw new Error((res && res.message) || 'not admin');
+                        if (isAdmin.value) commentsStore.value = res.data.commentsStore || [];
+                    } catch (err) {
+                        console.error('Comment load error:', err);
+                        alert('コメントを読み込めませんでした。1分ほどで自動的に再取得します。');
+                    }
                 };
 
                 const verifyAdminPasscode = async () => {
                     if (isVerifying.value) return;
                     isVerifying.value = true;
                     try {
-                        const resp = await fetch(gasApiUrl.value, {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                            body: JSON.stringify({ action: 'login', passcode: adminPasscode.value })
-                        });
-                        const res = await resp.json();
+                        const res = await gasPost({ action: 'login', passcode: adminPasscode.value });
                         if (res && res.status === 'success' && res.token) {
                             adminToken.value = res.token;
                             isAdmin.value = true;
                             showAdminAuthModal.value = false;
+                            loadAdminComments();
+                            loadRoster(); // 合言葉の設定前は、管理者にだけ氏名が返る
                             adminPasscode.value = '';
                             if (pendingModalToOpen.value === 'instructorSchedule') {
                                 scheduleActiveMonth.value = activeMonth.value;
@@ -1860,60 +2024,14 @@
                 });
 
                 // --- Storage & GAS Sync Functions ---
-                const saveToLocalStorage = () => {
-                    try {
-                        localStorage.setItem('kusunoki_staffList', JSON.stringify(staffList.value));
-                        localStorage.setItem('kusunoki_checkStore', JSON.stringify(checkStore.value));
-                        localStorage.setItem('kusunoki_commentsStore', JSON.stringify(commentsStore.value));
-                        localStorage.setItem('kusunoki_focusTopicsStore', JSON.stringify(focusTopicsStore.value));
-                        localStorage.setItem('kusunoki_customItemsStore', JSON.stringify(customItemsStore.value));
-                        localStorage.setItem('kusunoki_itemNotesStore', JSON.stringify(itemNotesStore.value));
-                        localStorage.setItem('kusunoki_instructorScheduleStore', JSON.stringify(instructorScheduleStore.value));
-                        const nowStr = new Date().toLocaleString('ja-JP');
-                        lastSavedTime.value = nowStr;
-                        localStorage.setItem('kusunoki_last_save', nowStr);
-                    } catch (e) {
-                        console.error('LocalStorage Save Failed:', e);
-                    }
-                };
-
-                const loadFromLocalStorage = () => {
-                    try {
-                        const localStaff = localStorage.getItem('kusunoki_staffList');
-                        const localCheck = localStorage.getItem('kusunoki_checkStore');
-                        const localComments = localStorage.getItem('kusunoki_commentsStore');
-                        const localFocus = localStorage.getItem('kusunoki_focusTopicsStore');
-                        const localCustom = localStorage.getItem('kusunoki_customItemsStore');
-                        const localNotes = localStorage.getItem('kusunoki_itemNotesStore');
-                        const localSchedule = localStorage.getItem('kusunoki_instructorScheduleStore');
-                        if (localStaff) {
-                            staffList.value = JSON.parse(localStaff);
-                            if (staffList.value.length > 0) {
-                                const exists = staffList.value.some(s => s.id === selectedStaffId.value);
-                                if (!exists) selectedStaffId.value = staffList.value[0].id;
-                            }
-                        }
-                        if (localCheck) checkStore.value = JSON.parse(localCheck);
-                        if (localComments) commentsStore.value = JSON.parse(localComments);
-                        if (localFocus) focusTopicsStore.value = JSON.parse(localFocus);
-                        if (localCustom) customItemsStore.value = JSON.parse(localCustom);
-                        if (localNotes) itemNotesStore.value = JSON.parse(localNotes);
-                        if (localSchedule) instructorScheduleStore.value = JSON.parse(localSchedule);
-                    } catch (e) {
-                        console.error('LocalStorage Load Failed:', e);
-                    }
-                };
+                // 氏名やコメントを端末に残さない。以前の版が残した控えも消す
+                ['staffList', 'checkStore', 'commentsStore', 'focusTopicsStore', 'customItemsStore', 'itemNotesStore', 'instructorScheduleStore']
+                    .forEach(k => localStorage.removeItem('kusunoki_' + k));
 
                 let saveTimer = null;
                 const saveDataToGAS = async (isManual = false) => {
-                    saveToLocalStorage(); // Always keep local state fresh
+                    if (!dataReady.value) return; // 読み込む前の空の内容で上書きしない
                     
-                    if (!gasApiUrl.value) {
-                        saveStatus.value = 'saved';
-                        if (isManual) alert('Local Storageに保存されました。（※クラウド共有を行うには設定からGAS URLを入力してください）');
-                        return;
-                    }
-
                     saveStatus.value = 'saving';
                     isSaving.value = true;
 
@@ -1922,7 +2040,6 @@
                         const payload = {
                             action: 'saveAll',
                             saveId: saveId,
-                            token: adminToken.value || '',
                             staffList: staffList.value,
                             checkStore: checkStore.value,
                             commentsStore: commentsStore.value,
@@ -1935,12 +2052,7 @@
                         let isSaved = false;
                         let failReason = '';
                         try {
-                            const response = await fetch(gasApiUrl.value, {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                                body: JSON.stringify(payload)
-                            });
-                            const res = await response.json();
+                            const res = await gasPost(payload);
                             if (res && res.status === 'success') {
                                 isSaved = true;
                             } else {
@@ -1953,8 +2065,7 @@
                             // 応答が読めない場合でも、サーバーに届いたかを保存IDで実際に確認する
                             console.warn('Save response unreadable, verifying on server:', fetchErr);
                             try {
-                                const chk = await fetch(`${gasApiUrl.value}?action=getAll`);
-                                const chkData = await chk.json();
+                                const chkData = await gasPost({ action: 'getAll' });
                                 if (chkData && chkData.data && chkData.data.lastSaveId === saveId) {
                                     isSaved = true;
                                 }
@@ -1990,14 +2101,10 @@
                 };
 
                 const loadDataFromGAS = async () => {
-                    if (!gasApiUrl.value) {
-                        loadFromLocalStorage();
-                        return;
-                    }
                     isLoading.value = true;
+                    loadError.value = '';
                     try {
-                        const res = await fetch(`${gasApiUrl.value}?action=getAll`);
-                        const data = await res.json();
+                        const data = await gasPost({ action: 'getAll' });
                         if (data.status === 'success' && data.data) {
                             if (data.data.staffList && Array.isArray(data.data.staffList) && data.data.staffList.length > 0) {
                                 staffList.value = data.data.staffList;
@@ -2024,18 +2131,19 @@
                             if (data.data.instructorScheduleStore) {
                                 instructorScheduleStore.value = data.data.instructorScheduleStore;
                             }
-                            saveToLocalStorage();
+                            applyCare(data.data);
+                            dataReady.value = true;
+                            if (!roster.value.length) loadRoster();
                             saveStatus.value = 'saved';
                             if (currentStaff.value) {
                                 activeMonth.value = calculateDefaultMonth(currentStaff.value);
                             }
+                        } else if (data.status !== 'staff_unauthorized') {
+                            throw new Error(data.message || data.status);
                         }
                     } catch (err) {
                         console.error('GAS Load Error:', err);
-                        loadFromLocalStorage();
-                        if (currentStaff.value) {
-                            activeMonth.value = calculateDefaultMonth(currentStaff.value);
-                        }
+                        loadError.value = String((err && err.message) || err);
                     } finally {
                         isLoading.value = false;
                     }
@@ -2051,10 +2159,7 @@
                 };
 
                 onMounted(() => {
-                    loadFromLocalStorage();
-                    if (gasApiUrl.value) {
-                        loadDataFromGAS();
-                    }
+                    loadDataFromGAS();
 
                     // Keypad Keyboard Support (0-9, Backspace, Enter, Escape)
                     window.addEventListener('keydown', (e) => {
@@ -2560,16 +2665,10 @@
                     const prev = !!checkStore.value[key];
                     const next = !prev;
                     checkStore.value[key] = next;
-                    saveToLocalStorage();
                     pendingChecks++;
                     saveStatus.value = 'saving';
                     try {
-                        const resp = await fetch(gasApiUrl.value, {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                            body: JSON.stringify({ action: 'setCheck', key: key, value: next })
-                        });
-                        const res = await resp.json();
+                        const res = await gasPost({ action: 'setCheck', key: key, value: next });
                         if (!res || res.status !== 'success') throw new Error(`サーバーの応答: ${(res && (res.message || res.status)) || '不明'}`);
                         saveStatus.value = 'saved';
                         const nowStr = new Date().toLocaleString('ja-JP');
@@ -2578,8 +2677,7 @@
                     } catch (err) {
                         console.error('Check save error:', err);
                         checkStore.value[key] = prev;
-                        saveToLocalStorage();
-                        saveStatus.value = 'error';
+                            saveStatus.value = 'error';
                         alert('チェックの保存に失敗しました。通信状況をご確認のうえ、もう一度お試しください。\n（原因: ' + (err.message || '不明') + '）');
                     } finally {
                         pendingChecks--;
@@ -2588,22 +2686,106 @@
 
                 // 他の画面での更新を反映（60秒ごと。操作中・保存中は更新しない）
                 const refreshSharedData = async () => {
-                    if (document.visibilityState !== 'visible') return;
+                    if (document.visibilityState !== 'visible' || !dataReady.value) return;
                     if (pendingChecks > 0 || isSaving.value || saveStatus.value === 'unsaved') return;
                     try {
-                        const res = await fetch(`${gasApiUrl.value}?action=getAll`);
-                        const data = await res.json();
+                        const data = await gasPost({ action: 'getAll' });
                         if (pendingChecks > 0 || isSaving.value || saveStatus.value === 'unsaved') return;
                         if (data && data.status === 'success' && data.data) {
                             if (data.data.checkStore) checkStore.value = data.data.checkStore;
                             if (Array.isArray(data.data.commentsStore)) commentsStore.value = data.data.commentsStore;
-                            saveToLocalStorage();
+                            applyCare(data.data);
                         }
                     } catch (err) {
                         console.warn('Background refresh failed:', err);
                     }
                 };
                 setInterval(refreshSharedData, 60000);
+
+                // --- トイレ誘導・オムツ交換・入浴の対応状況 ---
+                const careTypes = ['toilet', 'diaper', 'bath'];
+                const careStore = ref({});   // { `${staffId}_${入居者}_${種類}`: { level, date } }
+                const careExempt = ref({});  // { `${入居者}_${種類}`: true } 新人全員に共通
+                const careSaving = ref({});
+                const careOpen = ref(false);
+                const roster = ref([]);
+                const rosterStale = ref(false);
+                const rosterError = ref(false);
+                const careFloor = ref('');
+                const careFloors = computed(() => [...new Set(roster.value.map(p => p.floor))]);
+                const careRows = computed(() => roster.value.filter(p => p.floor === careFloor.value));
+
+                const applyCare = (d) => {
+                    careStore.value = d.careStore || {};
+                    careExempt.value = d.careExempt || {};
+                };
+
+                const loadRoster = async () => {
+                    rosterError.value = false;
+                    try {
+                        const res = await gasPost({ action: 'getRoster' });
+                        if (!res || res.status !== 'success') throw new Error((res && res.message) || '名簿なし');
+                        roster.value = res.list;
+                        rosterStale.value = res.stale;
+                        if (!careFloors.value.includes(careFloor.value)) careFloor.value = careFloors.value[0];
+                    } catch (err) {
+                        console.error('Roster load error:', err);
+                        rosterError.value = true;
+                    }
+                };
+
+                const careEntry = (id, type) => currentStaff.value && careStore.value[`${currentStaff.value.id}_${id}_${type}`];
+                const isCareExempt = (id, type) => !!careExempt.value[`${id}_${type}`];
+                const careValue = (id, type) => isCareExempt(id, type) ? 'x' : String((careEntry(id, type) || { level: 0 }).level);
+                const careDate = (id, type) => {
+                    const e = careEntry(id, type);
+                    return e && !isCareExempt(id, type) ? e.date.slice(2).replace(/-/g, '/') : '';
+                };
+                const careClass = (id, type) => ({
+                    0: 'bg-white border-slate-300 text-slate-600',
+                    1: 'bg-sky-50 border-sky-300 text-sky-900',
+                    2: 'bg-amber-50 border-amber-300 text-amber-900',
+                    3: 'bg-emerald-100 border-emerald-400 text-emerald-900',
+                    x: 'bg-slate-100 border-slate-200 text-slate-500'
+                })[careValue(id, type)];
+                const careSummary = computed(() => Object.fromEntries(careTypes.map(type => {
+                    const target = roster.value.filter(p => !isCareExempt(p.id, type));
+                    return [type, { total: target.length, done: target.filter(p => careValue(p.id, type) === '3').length }];
+                })));
+
+                const changeCare = async (id, type, event) => {
+                    const el = event.target, value = el.value, cell = `${id}_${type}`;
+                    const staffId = currentStaff.value.id, key = `${staffId}_${cell}`;
+                    const send = async (body) => {
+                        const res = await gasPost({ residentId: id, type, ...body });
+                        if (!res || res.status !== 'success') throw new Error(res && res.status === 'unauthorized' ? '管理者の認証が切れています。再ログインしてください。' : ((res && res.message) || '不明'));
+                        return res;
+                    };
+                    careSaving.value[cell] = true;
+                    pendingChecks++;
+                    try {
+                        if ((value === 'x') !== isCareExempt(id, type)) {
+                            await send({ action: 'setCareExempt', exempt: value === 'x' });
+                            if (value === 'x') careExempt.value[cell] = true; else delete careExempt.value[cell];
+                        }
+                        if (value !== 'x') {
+                            const res = await send({ action: 'setCare', staffId, level: Number(value) });
+                            if (res.entry) careStore.value[key] = res.entry; else delete careStore.value[key];
+                        }
+                    } catch (err) {
+                        console.error('Care save error:', err);
+                        alert(`${t('careSaveFailed')}\n（原因: ${err.message || '不明'}）`);
+                    } finally {
+                        pendingChecks--;
+                        delete careSaving.value[cell];
+                        el.value = careValue(id, type); // 保存できなかったときは元の表示に戻す
+                    }
+                };
+
+                provide('care', {
+                    t, isAdmin, careTypes, careSaving, careOpen, roster, rosterStale, rosterError, careFloor, careFloors, careRows,
+                    loadRoster, isCareExempt, careValue, careDate, careClass, careSummary, changeCare
+                });
 
                 const toggleNeedsReview = (item) => {
                     item.needsReview = !item.needsReview;
@@ -2626,7 +2808,6 @@
 
                 // Direct Fastest Comment Sender (Zero-latency UI + Lock-protected Append)
                 const sendCommentDirectlyToGAS = async (newComment) => {
-                    saveToLocalStorage();
                     if (!gasApiUrl.value) return;
 
                     try {
@@ -2634,12 +2815,7 @@
                             action: 'addComment',
                             comment: newComment
                         };
-                        const resp = await fetch(gasApiUrl.value, {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                            body: JSON.stringify(payload)
-                        });
-                        const res = await resp.json();
+                        const res = await gasPost(payload);
                         if (!res || res.status !== 'success') throw new Error('addComment failed');
                     } catch(err) {
                         console.warn('Fast comment sync fallback to full save:', err);
@@ -2705,12 +2881,7 @@
                 const deleteComment = async (commentId) => {
                     if (!confirm('このコメントログを削除してもよろしいですか？')) return;
                     try {
-                        const resp = await fetch(gasApiUrl.value, {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                            body: JSON.stringify({ action: 'deleteComment', commentId: commentId, token: adminToken.value })
-                        });
-                        const res = await resp.json();
+                        const res = await gasPost({ action: 'deleteComment', commentId: commentId });
                         if (!res || res.status !== 'success') {
                             alert(res && res.status === 'unauthorized'
                                 ? '管理者の認証が切れています。再ログインしてください。'
@@ -2718,8 +2889,7 @@
                             return;
                         }
                         commentsStore.value = commentsStore.value.filter(c => c.id !== commentId);
-                        saveToLocalStorage();
-                    } catch (err) {
+                        } catch (err) {
                         console.error('Delete comment error:', err);
                         alert('コメントの削除に失敗しました。通信状況をご確認ください。');
                     }
@@ -2810,6 +2980,13 @@
                 };
 
                 return {
+                    needPass,
+                    staffPassInput,
+                    staffPassError,
+                    isStaffLoggingIn,
+                    submitStaffPasscode,
+                    dataReady,
+                    loadError,
                     isAdmin,
                     showAdminAuthModal,
                     adminPasscode,
