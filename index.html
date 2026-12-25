@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
     <title>有料老人ホームくすの木 新人教育進捗管理システム</title>
 
     <!-- Tailwind CSS CDN -->
@@ -45,7 +46,7 @@
                                 <i class="fa-regular fa-calendar-days mr-1.5 text-amber-400"></i>{{ formattedToday }}
                             </span>
                         </div>
-                        <p class="text-xs text-emerald-200 mt-0.5">{{ t('appSubTitle') }} <span class="text-[10px] text-emerald-300/70 ml-1">v2026.12.25-3</span></p>
+                        <p class="text-xs text-emerald-200 mt-0.5">{{ t('appSubTitle') }} <span class="text-[10px] text-emerald-300/70 ml-1">v2026.12.25-4</span></p>
                     </div>
                 </div>
 
@@ -1881,8 +1882,6 @@
                     isAdmin.value = false;
                     adminToken.value = '';
                     commentsStore.value = [];
-                    roster.value = [];
-                    loadRoster();
                 };
 
                 // コメントは管理者にだけ返ってくる
@@ -1907,7 +1906,6 @@
                             isAdmin.value = true;
                             showAdminAuthModal.value = false;
                             loadAdminComments();
-                            loadRoster(); // 合言葉の設定前は、管理者にだけ氏名が返る
                             adminPasscode.value = '';
                             if (pendingModalToOpen.value === 'instructorSchedule') {
                                 scheduleActiveMonth.value = activeMonth.value;
