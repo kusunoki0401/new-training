@@ -46,7 +46,7 @@
                                 <i class="fa-regular fa-calendar-days mr-1.5 text-amber-400"></i>{{ formattedToday }}
                             </span>
                         </div>
-                        <p class="text-xs text-emerald-200 mt-0.5">{{ t('appSubTitle') }} <span class="text-[10px] text-emerald-300/70 ml-1">v2026.12.25-4</span></p>
+                        <p class="text-xs text-emerald-200 mt-0.5">{{ t('appSubTitle') }} <span class="text-[10px] text-emerald-300/70 ml-1">v2026.12.25-5</span></p>
                     </div>
                 </div>
 
@@ -1301,7 +1301,7 @@
                                     <legend class="text-[11px] font-bold text-slate-600 mb-1">{{ t('care_' + type) }}</legend>
                                     <div v-if="isCareExempt(p.id, type) && !isAdmin" class="text-xs font-bold text-slate-500 bg-slate-100 rounded-lg px-2 py-3">{{ t('careExempt') }}</div>
                                     <div v-else class="flex flex-col lg:flex-row lg:flex-wrap gap-1">
-                                        <template v-for="n in ['1', '2', '3', 'x']" :key="n">
+                                        <template v-for="n in ['0', '1', '3', 'x']" :key="n">
                                             <label v-if="n === 'x' ? isAdmin : !isCareExempt(p.id, type)" :class="careClass(p.id, type, n)"
                                                    class="flex items-center gap-1.5 rounded-lg border px-1.5 sm:px-2 py-2.5 text-xs font-bold cursor-pointer select-none">
                                                 <input type="checkbox" :checked="careChecked(p.id, type, n)" @change="changeCare(p.id, type, n, $event)" class="w-4 h-4 shrink-0"
@@ -1415,8 +1415,8 @@
                         care_toilet: 'トイレ誘導',
                         care_diaper: 'オムツ交換',
                         care_bath: '入浴',
+                        careLv0: '未実施',
                         careLv1: '見学',
-                        careLv2: '見守り',
                         careLv3: '一人でOK',
                         careExempt: '対象外',
                         careFloor: '階',
@@ -1491,8 +1491,8 @@
                         care_toilet: 'အိမ်သာပို့ခြင်း',
                         care_diaper: 'ဒိုင်ပါလဲခြင်း',
                         care_bath: 'ရေချိုးပေးခြင်း',
+                        careLv0: 'မလုပ်ရသေး',
                         careLv1: 'ကြည့်ရှုလေ့လာ',
-                        careLv2: 'ကြီးကြပ်မှုဖြင့် လုပ်',
                         careLv3: 'တစ်ဦးတည်း OK',
                         careExempt: 'မလိုအပ်',
                         careFloor: ' ထပ်',
@@ -2741,11 +2741,14 @@
                     const e = careEntry(id, type);
                     return e && !isCareExempt(id, type) ? e.date.slice(2).replace(/-/g, '/') : '';
                 };
-                // 上の段階にチェックが付いていれば、下の段階も済んだものとして表示する
-                const careChecked = (id, type, n) => n === 'x' ? isCareExempt(id, type) : !isCareExempt(id, type) && careValue(id, type) >= n;
+                // 段階: 0=未実施 1=見学 3=一人でOK。付くのは1つだけ（2は廃止した「見守り」で、残っていれば見学として扱う）
+                const careChecked = (id, type, n) => {
+                    const v = careValue(id, type);
+                    return n === (v === '2' ? '1' : v);
+                };
                 const careClass = (id, type, n) => !careChecked(id, type, n) ? 'bg-white border-slate-300 text-slate-600' : ({
+                    0: 'bg-slate-50 border-slate-400 text-slate-700',
                     1: 'bg-sky-50 border-sky-300 text-sky-900',
-                    2: 'bg-amber-50 border-amber-300 text-amber-900',
                     3: 'bg-emerald-100 border-emerald-400 text-emerald-900',
                     x: 'bg-slate-100 border-slate-300 text-slate-600'
                 })[n];
@@ -2770,8 +2773,8 @@
                             await send({ action: 'setCareExempt', exempt });
                             if (exempt) careExempt.value[cell] = true; else delete careExempt.value[cell];
                         } else {
-                            // 外したときは1つ下の段階に戻す
-                            const res = await send({ action: 'setCare', staffId, level: el.checked ? Number(n) : Number(n) - 1 });
+                            // 外したときは未実施に戻す
+                            const res = await send({ action: 'setCare', staffId, level: el.checked ? Number(n) : 0 });
                             if (res.entry) careStore.value[key] = res.entry; else delete careStore.value[key];
                         }
                     } catch (err) {
