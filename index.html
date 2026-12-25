@@ -46,7 +46,7 @@
                                 <i class="fa-regular fa-calendar-days mr-1.5 text-amber-400"></i>{{ formattedToday }}
                             </span>
                         </div>
-                        <p class="text-xs text-emerald-200 mt-0.5">{{ t('appSubTitle') }} <span class="text-[10px] text-emerald-300/70 ml-1">v2026.12.25-5</span></p>
+                        <p class="text-xs text-emerald-200 mt-0.5">{{ t('appSubTitle') }} <span class="text-[10px] text-emerald-300/70 ml-1">v2026.12.25-6</span></p>
                     </div>
                 </div>
 
@@ -1280,7 +1280,7 @@
                 </span>
             </summary>
             <div class="border-t border-slate-200 p-3 sm:p-5 space-y-3">
-                <p v-if="isAdmin" class="text-xs text-slate-600">「対象外」は入居者ごとの設定です。チェックすると新人全員の表で対象外になります（設定できるのは管理者だけ）。</p>
+                <p class="text-xs text-slate-600">{{ t('careExemptNote') }}</p>
                 <p v-if="rosterStale" class="text-xs font-bold text-amber-800">{{ t('careStale') }}</p>
                 <div v-if="rosterError" role="alert" class="text-sm font-bold text-rose-700">
                     {{ t('careRosterFailed') }}
@@ -1298,17 +1298,20 @@
                             <div class="font-bold text-slate-800 text-sm mb-2 md:mb-0 md:w-48 shrink-0"><span class="text-slate-500 font-mono mr-2">{{ p.room }}</span>{{ p.name }}</div>
                             <div class="grid grid-cols-3 gap-2 flex-1">
                                 <fieldset v-for="type in careTypes" :key="type" :disabled="careSaving[p.id + '_' + type]" class="min-w-0 disabled:opacity-50">
-                                    <legend class="text-[11px] font-bold text-slate-600 mb-1">{{ t('care_' + type) }}</legend>
-                                    <div v-if="isCareExempt(p.id, type) && !isAdmin" class="text-xs font-bold text-slate-500 bg-slate-100 rounded-lg px-2 py-3">{{ t('careExempt') }}</div>
-                                    <div v-else class="flex flex-col lg:flex-row lg:flex-wrap gap-1">
-                                        <template v-for="n in ['0', '1', '3', 'x']" :key="n">
-                                            <label v-if="n === 'x' ? isAdmin : !isCareExempt(p.id, type)" :class="careClass(p.id, type, n)"
-                                                   class="flex items-center gap-1.5 rounded-lg border px-1.5 sm:px-2 py-2.5 text-xs font-bold cursor-pointer select-none">
-                                                <input type="checkbox" :checked="careChecked(p.id, type, n)" @change="changeCare(p.id, type, n, $event)" class="w-4 h-4 shrink-0"
-                                                       :aria-label="p.room + ' ' + p.name + ' ' + t('care_' + type) + ' ' + t(n === 'x' ? 'careExempt' : 'careLv' + n)">
-                                                <span>{{ t(n === 'x' ? 'careExempt' : 'careLv' + n) }}</span>
-                                            </label>
-                                        </template>
+                                    <legend class="sr-only">{{ p.room }} {{ p.name }} {{ t('care_' + type) }}</legend>
+                                    <div class="flex flex-col sm:flex-row sm:items-center sm:gap-2 mb-1 text-[11px] font-bold text-slate-600">
+                                        <span aria-hidden="true">{{ t('care_' + type) }}</span>
+                                        <label class="flex items-center gap-1.5 py-2 cursor-pointer select-none">
+                                            <input type="checkbox" :checked="isCareExempt(p.id, type)" @change="changeCare(p.id, type, 'x', $event)" class="w-4 h-4 shrink-0">
+                                            <span>{{ t('careExempt') }}</span>
+                                        </label>
+                                    </div>
+                                    <div v-if="!isCareExempt(p.id, type)" class="flex flex-col lg:flex-row lg:flex-wrap gap-1">
+                                        <label v-for="n in ['0', '1', '3']" :key="n" :class="careClass(p.id, type, n)"
+                                               class="flex items-center gap-1.5 rounded-lg border px-1.5 sm:px-2 py-2.5 text-xs font-bold cursor-pointer select-none">
+                                            <input type="checkbox" :checked="careChecked(p.id, type, n)" @change="changeCare(p.id, type, n, $event)" class="w-4 h-4 shrink-0">
+                                            <span>{{ t('careLv' + n) }}</span>
+                                        </label>
                                     </div>
                                     <div class="text-[10px] text-slate-500 mt-0.5 h-4">{{ careDate(p.id, type) }}</div>
                                 </fieldset>
@@ -1419,6 +1422,7 @@
                         careLv1: '見学',
                         careLv3: '一人でOK',
                         careExempt: '対象外',
+                        careExemptNote: '「対象外」にチェックすると、新人全員の表で対象外になります。',
                         careFloor: '階',
                         carePeople: '名',
                         careStale: '名簿を更新できないため、前回の名簿を表示しています。',
@@ -1495,6 +1499,7 @@
                         careLv1: 'ကြည့်ရှုလေ့လာ',
                         careLv3: 'တစ်ဦးတည်း OK',
                         careExempt: 'မလိုအပ်',
+                        careExemptNote: '«မလိုအပ်» ကို ရွေးပါက ဝန်ထမ်းသစ် အားလုံး၏ ဇယားတွင် မလိုအပ်ဟု ပြပါမည်။',
                         careFloor: ' ထပ်',
                         carePeople: ' ဦး',
                         careStale: 'စာရင်းအသစ် မရရှိသဖြင့် ယခင်စာရင်းကို ပြထားသည်။',
@@ -2749,8 +2754,7 @@
                 const careClass = (id, type, n) => !careChecked(id, type, n) ? 'bg-white border-slate-300 text-slate-600' : ({
                     0: 'bg-slate-50 border-slate-400 text-slate-700',
                     1: 'bg-sky-50 border-sky-300 text-sky-900',
-                    3: 'bg-emerald-100 border-emerald-400 text-emerald-900',
-                    x: 'bg-slate-100 border-slate-300 text-slate-600'
+                    3: 'bg-emerald-100 border-emerald-400 text-emerald-900'
                 })[n];
                 const careSummary = computed(() => Object.fromEntries(careTypes.map(type => {
                     const target = roster.value.filter(p => !isCareExempt(p.id, type));
